@@ -1,0 +1,2 @@
+{ "id": "./", "name": "Hålkontroll", "short_name": "Hålkontroll", "lang": "sv", "start_url": "./", "scope": "./", "display": "standalone", "background_color": "#16191c", "theme_color": "#16191c",
+  "icons": [ { "src": "ikoner/192.png", "sizes": "192x192", "type": "image/png" }, { "src": "ikoner/512.png", "sizes": "512x512", "type": "image/png" }, { "src": "ikoner/512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" } ] }
