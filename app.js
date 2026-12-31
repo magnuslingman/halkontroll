@@ -234,10 +234,21 @@ function meny() {
 /** Ägaren kan lägga in ett nytt underlag och nya byggnadsfiler utan Claude. Alla andra får dem nästa gång appen har nät. */
 function lasIn() {
   const logg = h('ul', { class: 'ko' }), f = h('input', { type: 'file', multiple: true, accept: '.json,.halm', onchange: async () => {
-    const ff = [...f.files].sort((a, b) => a.name.endsWith('.halm') - b.name.endsWith('.halm')); f.value = ''; logg.replaceChildren();
-    for (const x of ff) { const s = h('small', {}, 'Läser in…'); logg.append(h('li', {}, h('span', {}, x.name, s))); try { if (x.name.endsWith('.halm')) { const r = await K.api('/api/modell', { metod: 'POST', kropp: x, typ: 'application/octet-stream', tid: 300000 }); s.textContent = `Inläst: ${r.plan}`; } else { const r = await K.api('/api/underlag', { metod: 'POST', kropp: x, typ: 'application/json', tid: 300000 }); s.textContent = `Inläst: ${r.antal} hål`; } } catch (z) { s.textContent = z.message; s.className = 'rod'; } }
+    const ff = [...f.files]; f.value = ''; logg.replaceChildren();
+    const las = async (namn, gor) => { const s = h('small', {}, 'Läser in…'); logg.append(h('li', {}, h('span', {}, namn, s))); try { s.textContent = 'Inläst: ' + await gor(); } catch (z) { s.textContent = z.message; s.className = 'rod'; } };
+    const hal = (kropp) => async () => `${(await K.api('/api/underlag', { metod: 'POST', kropp, typ: 'application/json', tid: 300000 })).antal} hål`, hus = (kropp) => async () => (await K.api('/api/modell', { metod: 'POST', kropp, typ: 'application/octet-stream', tid: 300000 })).plan;
+    const jobb = [];
+    for (const x of ff) {
+      if (x.name.endsWith('.halm')) { jobb.push([1, x.name, hus(x)]); continue; }
+      let p = null; try { p = JSON.parse(await x.text()); } catch { /* felet visas när filen läses in */ }
+      if (!p?.paket) { jobb.push([0, x.name, hal(x)]); continue; }
+      // Paket: hålen och hela byggnaden i en och samma fil, så att bara en fil behöver väljas.
+      if (p.underlag) jobb.push([0, 'Hålen', hal(new Blob([JSON.stringify(p.underlag)]))]);
+      for (const m of p.byggnad ?? []) jobb.push([1, '3D-byggnaden, ' + m.namn, async () => hus(await new Response(new Blob([Uint8Array.from(atob(m.gz), c => c.charCodeAt(0))]).stream().pipeThrough(new DecompressionStream('gzip'))).blob())()]);
+    }
+    for (const [, namn, gor] of jobb.sort((a, b) => a[0] - b[0])) await las(namn, gor);
     await K.synka(); if (!$('#rader')) start(); // första underlaget: bygg upp sidan
-  } }); dialog('Läs in nytt underlag', h('p', {}, 'Välj filen med hål (.json), byggnadsfilerna till 3D-vyn (.halm) eller båda. Kontroller, kommentarer och foton rörs aldrig, och en säkerhetskopia tas först.'), h('label', {}, 'Filer', f), logg);
+  } }); dialog('Läs in nytt underlag', h('p', {}, 'Välj filen med underlaget. Vänta tills alla rader är inlästa. Kontroller, kommentarer och foton rörs aldrig, och en säkerhetskopia tas först.'), h('label', {}, 'Filer', f), logg);
 }
 function bytLosen() {
   const m = h('p', { class: 'medd', role: 'alert' }), f = h('form', { onsubmit: async e => { e.preventDefault(); try { await K.api('/api/losen', { metod: 'POST', data: { gammalt: f.g.value, nytt: f.n.value } }); d.close(); toast('Lösenordet är bytt. Andra enheter behöver logga in igen.'); } catch (z) { m.textContent = z.message; } } }, h('label', {}, 'Nuvarande lösenord', h('input', { name: 'g', type: 'password', autocomplete: 'current-password', required: true })), h('label', {}, `Nytt lösenord, minst ${MIN_LOSEN} tecken`, h('input', { name: 'n', type: 'password', autocomplete: 'new-password', minLength: MIN_LOSEN, required: true })), m, h('button', { class: 'stor' }, 'Byt lösenord'));
